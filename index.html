@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VanezZy Space War</title>
+
+    <!-- Font futuristik -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            margin:0;
+            background:black;
+            overflow:hidden;
+            font-family:'Orbitron', sans-serif;
+        }
+
+        canvas {
+            display:block;
+            margin:auto;
+            background:black;
+        }
+
+        /* Tombol mobile */
+        .controls {
+            position:fixed;
+            bottom:10px;
+            width:100%;
+            display:flex;
+            justify-content:space-around;
+        }
+
+        .btn {
+            width:70px;
+            height:70px;
+            background:rgba(255,255,255,0.1);
+            border:2px solid cyan;
+            color:white;
+            font-size:20px;
+            border-radius:50%;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<!-- Control HP -->
+<div class="controls">
+    <button class="btn" id="left">◀</button>
+    <button class="btn" id="shoot">🔥</button>
+    <button class="btn" id="right">▶</button>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// PLAYER
+let player = { x:180, y:500, w:40, h:60, speed:5, hp:3 };
+
+let bullets=[], enemyBullets=[], enemies=[], particles=[], stars=[];
+let keys={}, score=0, level=1, lastShot=0;
+
+// MOBILE CONTROL STATE
+let moveLeft=false, moveRight=false, shooting=false;
+
+// STARFIELD
+for(let i=0;i<100;i++){
+    stars.push({
+        x:Math.random()*400,
+        y:Math.random()*600,
+        speed:Math.random()*2+1
+    });
+}
+
+// KEYBOARD
+document.addEventListener("keydown", e=>keys[e.code]=true);
+document.addEventListener("keyup", e=>keys[e.code]=false);
+
+// TOUCH BUTTONS
+document.getElementById("left").ontouchstart=()=>moveLeft=true;
+document.getElementById("left").ontouchend=()=>moveLeft=false;
+
+document.getElementById("right").ontouchstart=()=>moveRight=true;
+document.getElementById("right").ontouchend=()=>moveRight=false;
+
+document.getElementById("shoot").ontouchstart=()=>shooting=true;
+document.getElementById("shoot").ontouchend=()=>shooting=false;
+
+// UPDATE
+function update(){
+
+    if((keys["ArrowLeft"]||moveLeft) && player.x>0) player.x-=player.speed;
+    if((keys["ArrowRight"]||moveRight) && player.x<360) player.x+=player.speed;
+
+    if((keys["Space"]||shooting) && Date.now()-lastShot>150){
+        bullets.push({x:player.x+18,y:player.y,w:4,h:10});
+        lastShot=Date.now();
+    }
+
+    bullets.forEach((b,i)=>{
+        b.y-=8;
+        if(b.y<0) bullets.splice(i,1);
+    });
+
+    enemyBullets.forEach((b,i)=>{
+        b.y+=5;
+        if(b.y>600) enemyBullets.splice(i,1);
+
+        if(b.x<player.x+40 && b.x+4>player.x && b.y<player.y+60 && b.y+10>player.y){
+            enemyBullets.splice(i,1);
+            player.hp--;
+            explode(player.x,player.y);
+            if(player.hp<=0){
+                alert("GAME OVER\nScore: "+score);
+                location.reload();
+            }
+        }
+    });
+
+    enemies.forEach((e,i)=>{
+        e.y+=e.speed;
+
+        if(Math.random()<0.01*level){
+            enemyBullets.push({x:e.x+18,y:e.y+40,w:4,h:10});
+        }
+
+        if(e.x<player.x+40 && e.x+40>player.x && e.y<player.y+60 && e.y+40>player.y){
+            enemies.splice(i,1);
+            player.hp--;
+            explode(e.x,e.y);
+        }
+    });
+
+    bullets.forEach((b,bi)=>{
+        enemies.forEach((e,ei)=>{
+            if(b.x<e.x+40 && b.x+4>e.x && b.y<e.y+40 && b.y+10>e.y){
+                bullets.splice(bi,1);
+                enemies.splice(ei,1);
+                explode(e.x,e.y);
+                score++;
+                if(score%10==0) level++;
+            }
+        });
+    });
+
+    particles.forEach((p,i)=>{
+        p.x+=p.vx;
+        p.y+=p.vy;
+        p.life--;
+        if(p.life<=0) particles.splice(i,1);
+    });
+
+    stars.forEach(s=>{
+        s.y+=s.speed;
+        if(s.y>600){ s.y=0; s.x=Math.random()*400; }
+    });
+}
+
+// LEDAKAN
+function explode(x,y){
+    for(let i=0;i<15;i++){
+        particles.push({
+            x:x+20,
+            y:y+20,
+            vx:(Math.random()-0.5)*5,
+            vy:(Math.random()-0.5)*5,
+            life:25
+        });
+    }
+}
+
+// DRAW PLAYER + API
+function drawPlayer(){
+    ctx.fillStyle="silver";
+    ctx.beginPath();
+    ctx.moveTo(player.x+20, player.y);
+    ctx.lineTo(player.x+5, player.y+50);
+    ctx.lineTo(player.x+35, player.y+50);
+    ctx.fill();
+
+    ctx.fillStyle="cyan";
+    ctx.beginPath();
+    ctx.arc(player.x+20, player.y+15, 6, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="gray";
+    ctx.fillRect(player.x-10, player.y+30, 60, 8);
+
+    // api animasi
+    let flame = 8 + Math.random()*6;
+    ctx.fillStyle="orange";
+    ctx.fillRect(player.x+15, player.y+50, 10, flame);
+}
+
+// ENEMY
+function drawEnemy(e){
+    if(e.type=="ufo"){
+        ctx.fillStyle="purple";
+        ctx.beginPath();
+        ctx.arc(e.x+20,e.y+20,20,0,Math.PI*2);
+        ctx.fill();
+    } else {
+        ctx.fillStyle="red";
+        ctx.beginPath();
+        ctx.moveTo(e.x+20,e.y);
+        ctx.lineTo(e.x,e.y+40);
+        ctx.lineTo(e.x+40,e.y+40);
+        ctx.fill();
+    }
+}
+
+// DRAW
+function draw(){
+    ctx.clearRect(0,0,400,600);
+
+    // stars
+    ctx.fillStyle="white";
+    stars.forEach(s=>ctx.fillRect(s.x,s.y,2,2));
+
+    drawPlayer();
+
+    ctx.fillStyle="yellow";
+    bullets.forEach(b=>ctx.fillRect(b.x,b.y,4,10));
+
+    ctx.fillStyle="red";
+    enemyBullets.forEach(b=>ctx.fillRect(b.x,b.y,4,10));
+
+    enemies.forEach(e=>drawEnemy(e));
+
+    ctx.fillStyle="orange";
+    particles.forEach(p=>ctx.fillRect(p.x,p.y,3,3));
+
+    // 🔥 JUDUL FUTURISTIK
+    let gradient = ctx.createLinearGradient(100,0,300,0);
+    gradient.addColorStop(0,"cyan");
+    gradient.addColorStop(1,"magenta");
+
+    ctx.fillStyle=gradient;
+    ctx.font="20px Orbitron";
+    ctx.fillText("VanezZy Space War", 70, 30);
+
+    // glow
+    ctx.shadowColor="cyan";
+    ctx.shadowBlur=10;
+    ctx.fillText("VanezZy Space War", 70, 30);
+    ctx.shadowBlur=0;
+
+    // UI
+    ctx.fillStyle="white";
+    ctx.font="14px Orbitron";
+    ctx.fillText("Score: "+score,10,50);
+    ctx.fillText("HP: "+player.hp,10,70);
+    ctx.fillText("Level: "+level,10,90);
+}
+
+// SPAWN
+function spawnEnemy(){
+    enemies.push({
+        x:Math.random()*360,
+        y:0,
+        speed:2+Math.random()*level,
+        type: Math.random()>0.5 ? "ufo":"drone"
+    });
+}
+
+// LOOP
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+setInterval(spawnEnemy,800);
+
+loop();
+</script>
+
+</body>
+</html>
